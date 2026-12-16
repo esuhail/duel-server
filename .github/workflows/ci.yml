@@ -18,16 +18,23 @@ jobs:
       # GitHub's Ubuntu runners ship Maven and a Docker daemon (used by Testcontainers).
       - name: Build and test
         run: mvn -B verify 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
-      # Surface compiler and test errors as annotations on the run summary,
-      # so they're readable without opening the full log.
-      - name: Annotate failures
+      # Put the errors (and the exception under each failing test) in the run
+      # summary, which is readable without opening the full log.
+      - name: Summarize failures
         if: failure()
         run: |
-          grep -E '^\[ERROR\]' build.log | grep -vE 'Re-run Maven|^\[ERROR\] *$|For more information|Help 1|-> \[Help' \
-            | head -40 | sed -e 's/%/%25/g' -e 's/^\[ERROR\] */::error::/'
+          {
+            echo '### Build errors'
+            echo '```'
+            grep -E -A3 '<<< (ERROR|FAILURE)!|^\[ERROR\] .*\.java|COMPILATION ERROR' build.log \
+              | grep -vE '^\s+at |^--$' | head -150
+            echo '--- root causes ---'
+            grep -E '^Caused by:' build.log | sort | uniq -c | sort -rn | head -15
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload test reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: surefire-reports
           path: target/surefire-reports
