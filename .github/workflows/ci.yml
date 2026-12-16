@@ -18,20 +18,16 @@ jobs:
       # GitHub's Ubuntu runners ship Maven and a Docker daemon (used by Testcontainers).
       - name: Build and test
         run: mvn -B verify 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
-      # Put the errors (and the exception under each failing test) in the run
-      # summary, which is readable without opening the full log.
-      - name: Summarize failures
+      # One public annotation per distinct error: compiler errors, the exception
+      # under each failing test, and root causes. Readable without signing in.
+      - name: Annotate failures
         if: failure()
         run: |
           {
-            echo '### Build errors'
-            echo '```'
-            grep -E -A3 '<<< (ERROR|FAILURE)!|^\[ERROR\] .*\.java|COMPILATION ERROR' build.log \
-              | grep -vE '^\s+at |^--$' | head -150
-            echo '--- root causes ---'
-            grep -E '^Caused by:' build.log | sort | uniq -c | sort -rn | head -15
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+            grep -E '^\[ERROR\] .*\.java' build.log | head -6
+            grep -A1 -E '<<< (ERROR|FAILURE)!' build.log | grep -vE '<<<|^--$' | sort | uniq -c | sort -rn | head -6 | sed 's/^ *[0-9]* //'
+            grep -E '^Caused by:' build.log | sort | uniq -c | sort -rn | head -6 | sed 's/^ *[0-9]* //'
+          } | cut -c1-600 | awk '!seen[$0]++' | sed -e 's/%/%25/g' -e 's/^/::error::/'
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v5
