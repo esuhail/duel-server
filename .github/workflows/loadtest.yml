@@ -50,7 +50,8 @@ jobs:
         run: k6 run -e BASE=http://localhost:8080 -e BOTS=${{ inputs.bots || '200' }} -e DURATION=${{ inputs.duration || '3m' }} -e RUN=${{ github.run_number }} loadtest/ranked.js
       - name: Server memory (RSS)
         if: always()
-        run: echo "server RSS at end: $(( $(ps -o rss= -p $(cat server.pid)) / 1024 )) MB" | tee -a loadtest/results/summary.txt
+        run: |
+          echo "server RSS at end: $(( $(ps -o rss= -p $(cat server.pid)) / 1024 )) MB" | tee -a loadtest/results/summary.txt
       - name: Publish summary
         if: always()
         run: while read -r l; do echo "::notice::$l"; done < loadtest/results/summary.txt
