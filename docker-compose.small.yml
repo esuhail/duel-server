@@ -1,0 +1,46 @@
+# Stack for a 1 GB VM (Oracle VM.Standard.E2.1.Micro, free with no upgrade):
+# the app and Caddy only; Postgres is a managed free database (Neon).
+#   cp .env.example .env   # fill in DUEL_DOMAIN, DUEL_JWT_SECRET and the DATABASE_* lines
+#   docker compose -f docker-compose.small.yml up -d
+
+services:
+  app:
+    image: ${DUEL_IMAGE:-ghcr.io/esuhail/duel-server:latest}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+      DATABASE_USER: ${DATABASE_USER:?set DATABASE_USER in .env}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD in .env}
+      DUEL_JWT_SECRET: ${DUEL_JWT_SECRET:?set DUEL_JWT_SECRET in .env}
+      DUEL_ALLOWED_ORIGINS: ${DUEL_ALLOWED_ORIGINS:-https://playduel.github.io}
+      DUEL_GUESTS_PER_HOUR_PER_IP: ${DUEL_GUESTS_PER_HOUR_PER_IP:-10}
+      # Let idle database connections close, so Neon's free compute can suspend
+      # (an always-awake connection would use up the monthly compute hours).
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "0"
+      SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: "60000"
+      # Heap capped at ~300 MB: the load test peaked at 56 MB heap / 237 MB total.
+      JAVA_OPTS: -XX:MaxRAMPercentage=60 -XX:+UseSerialGC
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    mem_limit: 512m
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DUEL_DOMAIN: ${DUEL_DOMAIN:?set DUEL_DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - app
+    mem_limit: 128m
+
+volumes:
+  caddy_data:
