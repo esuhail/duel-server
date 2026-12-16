@@ -19,5 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
 COPY --from=build /app/target/duel-server-*.jar app.jar
 USER duel
 EXPOSE 8080
-# Cap the heap relative to the container's memory limit (free-tier VMs are small).
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
+# Heap as a share of the container's memory limit. Overridable per deployment
+# (the 1 GB-VM compose file lowers it), so it's an env var, not a fixed flag.
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
