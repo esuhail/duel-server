@@ -24,9 +24,10 @@ jobs:
         if: failure()
         run: |
           {
-            grep -E '^\[ERROR\] .*\.java' build.log | head -6
-            grep -A1 -E '<<< (ERROR|FAILURE)!' build.log | grep -vE '<<<|^--$' | sort | uniq -c | sort -rn | head -6 | sed 's/^ *[0-9]* //'
-            grep -E '^Caused by:' build.log | sort | uniq -c | sort -rn | head -6 | sed 's/^ *[0-9]* //'
+            grep -E '^\[ERROR\] .*\.java' build.log | head -6 || true
+            grep -A1 -E '<<< (ERROR|FAILURE)!' build.log | grep -vE '<<<|^--$' | sort | uniq -c | sort -rn | head -6 | sed 's/^ *[0-9]* //' || true
+            grep -E '^Caused by:' build.log | sort | uniq -c | sort -rn | head -6 | sed 's/^ *[0-9]* //' || true
+            grep -E '^\[ERROR\]' build.log | grep -vE 'Tests run|<<<|^\[ERROR\] *$|Help 1|Re-run Maven|full stack|-e switch|-X switch|For more information' | tail -4 || true
           } | cut -c1-600 | awk '!seen[$0]++' | sed -e 's/%/%25/g' -e 's/^/::error::/'
       - name: Upload test reports
         if: always()
