@@ -30,6 +30,7 @@ const RAMP_S = Number(__ENV.RAMP_S || 60);
 const ORIGIN = __ENV.ORIGIN || "http://localhost:5173";
 
 const ackMs = new Trend("answer_ack_ms", true);
+const answersSent = new Counter("answers_sent");
 const matchesDone = new Counter("matches_completed");
 const roundsDone = new Counter("rounds_completed");
 const rejected = new Counter("answers_rejected");
@@ -63,7 +64,31 @@ function mulberry32(seed) {
 function rng(seed) {
   const next = mulberry32(seed);
   const int = (min, max) => min + Math.floor(next() * (max - min + 1));
-  return { int, pick: (xs) => xs[int(0, xs.length - 1)] };
+  const shuffle = (xs) => {
+    const out = xs.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = int(0, i);
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  };
+  return { int, shuffle, pick: (xs) => xs[int(0, xs.length - 1)] };
+}
+// Anagrams: same word lists the server uses (loaded once per VU at init).
+const WORDS = open("../src/main/resources/anagrams/words.txt").trim().split(" ");
+const BASES = open("../src/main/resources/anagrams/bases.txt").trim().split(" ");
+function anagramWords(seed) {
+  const r = rng(seed);
+  const base = r.pick(BASES);
+  let letters;
+  do letters = r.shuffle(base.split("")); while (letters.join("") === base);
+  const pool = {};
+  for (const c of letters) pool[c] = (pool[c] || 0) + 1;
+  return WORDS.filter((w) => {
+    const need = {};
+    for (const c of w) if ((need[c] = (need[c] || 0) + 1) > (pool[c] || 0)) return false;
+    return true;
+  });
 }
 function mathAnswers(seed) {
   const r = rng(seed);
@@ -117,7 +142,11 @@ export function player(data) {
   let timers = [];
   const clearRound = () => { timers.forEach((t) => { clearInterval(t); clearTimeout(t); }); timers = []; };
   const send = (obj) => ws.send(JSON.stringify(obj));
+  // Bots differ in "skill" so rounds have winners (identical bots would tie
+  // every round, and a tie replays the round forever).
+  const skill = __VU % 7;
   const answer = (rs, payload) => {
+    answersSent.add(1);
     pending.push(Date.now());
     send({ type: "answer", round: rs.round, attempt: rs.attempt, payload });
   };
@@ -129,12 +158,12 @@ export function player(data) {
     if (rs.gameId === "math") {
       const answers = mathAnswers(rs.seed);
       let i = 0;
-      later(0, () => timers.push(setInterval(() => { if (i < 29) answer(rs, { value: answers[i++] }); }, 1000)));
+      const solve = 12 + skill * 2;
+      later(0, () => timers.push(setInterval(() => { if (i < solve) answer(rs, { value: answers[i++] }); }, 1200)));
     } else if (rs.gameId === "anagrams") {
-      // Bots don't carry the dictionary: they submit non-words, which the
-      // server checks (letters + dictionary) and rejects as a normal miss.
+      const words = anagramWords(rs.seed).slice(0, 2 + skill);
       let n = 0;
-      later(0, () => timers.push(setInterval(() => { if (n++ < 40) answer(rs, { word: "zzz" }); }, 1200)));
+      later(0, () => timers.push(setInterval(() => { if (n < words.length) answer(rs, { word: words[n++] }); }, 2500)));
     } else if (rs.gameId === "memory") {
       const seq = memorySequence(rs.seed);
       let len = 2;
@@ -144,14 +173,14 @@ export function player(data) {
         const l = len;
         later(at, () => answer(rs, { colors: seq.slice(0, l) }));
         len++;
-        if (len <= 9) step();
+        if (len <= 4 + skill) step();
       };
       step();
     } else if (rs.gameId === "reaction") {
       const wait = reactionDelays(rs.seed).reduce((a, b) => a + b, 0) + 3 * 250 + 2 * 900 + 500;
-      later(wait, () => answer(rs, { timesMs: [200 + __VU % 80, 240, 260] }));
+      later(wait, () => answer(rs, { timesMs: [200 + skill * 15, 240 + (__VU % 13), 260] }));
     } else if (rs.gameId === "targets") {
-      const hits = Array.from({ length: 15 }, (_, k) => (k + 1) * 550 + (__VU % 40));
+      const hits = Array.from({ length: 15 }, (_, k) => (k + 1) * (450 + skill * 40) + (__VU % 11));
       later(hits[14] + 200, () => answer(rs, { hitsMs: hits }));
     }
   };
@@ -169,9 +198,9 @@ export function player(data) {
         if (pending.length) ackMs.add(Date.now() - pending.shift());
         if (!m.accepted && m.reason !== "letters" && m.reason !== "unknown") rejected.add(1, { reason: m.reason });
         break;
-      case "roundResult": roundsDone.add(1); break;
+      case "roundResult": if (m.winner !== "opponent") roundsDone.add(m.winner === "you" ? 1 : 0.5); break;
       case "matchOver":
-        matchesDone.add(1);
+        if (m.winner === "you") matchesDone.add(1); // counted once per match
         clearRound();
         timers.push(setTimeout(() => send({ type: "queueJoin" }), 1000 + Math.random() * 2000));
         break;
@@ -202,7 +231,7 @@ export function handleSummary(data) {
   const v = (name, stat) => data.metrics[name]?.values?.[stat];
   const lines = [
     `bots: ${BOTS}, duration: ${DURATION}, target: ${BASE}`,
-    `answer ack latency: p50 ${v("answer_ack_ms", "med")?.toFixed(1)} ms, p95 ${v("answer_ack_ms", "p(95)")?.toFixed(1)} ms, max ${v("answer_ack_ms", "max")?.toFixed(1)} ms (${v("answer_ack_ms", "count")} answers)`,
+    `answer ack latency: p50 ${v("answer_ack_ms", "med")?.toFixed(1)} ms, p95 ${v("answer_ack_ms", "p(95)")?.toFixed(1)} ms, max ${v("answer_ack_ms", "max")?.toFixed(1)} ms (${v("answers_sent", "count")} answers)`,
     `peak concurrent matches: ${v("active_matches", "max")}, peak connections: ${v("server_connections", "max")}`,
     `peak JVM heap: ${v("heap_used_mb", "max")} MB`,
     `matches completed: ${v("matches_completed", "count")}, rounds completed: ${v("rounds_completed", "count")}`,
