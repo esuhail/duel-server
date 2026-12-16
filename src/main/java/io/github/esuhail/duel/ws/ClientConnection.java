@@ -53,7 +53,9 @@ public final class ClientConnection implements PlayerChannel {
         if (!session.isOpen()) return;
         try {
             session.sendMessage(new TextMessage(codec.encode(message)));
-        } catch (IOException | IllegalStateException e) {
+        } catch (IOException | RuntimeException e) {
+            // Includes SessionLimitExceededException (client not reading fast enough).
+            // Never let one player's dead socket throw into the match actor.
             log.debug("send to player {} failed: {}", playerId, e.getMessage());
             close(CloseStatus.SESSION_NOT_RELIABLE);
         }
