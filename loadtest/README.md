@@ -34,6 +34,7 @@ ran). A number without its setup isn't worth putting on a resume.
 | Date | Where | Bots | Peak matches | p95 ack | Peak heap | Notes |
 |---|---|---|---|---|---|---|
 | _pending_ | Oracle A1, 2 OCPU / 12 GB | | | | | bots run from a separate machine |
+| 2026-12-16 | GitHub Actions runner (CI baseline) | 200 | 98 | 1 ms | 56 MB (RSS 237 MB) | server + bots on one 4-vCPU runner, localhost network, 3 min, 2,245 answers, 0 unexpected rejections |
 
 The "Load test" GitHub Actions workflow runs the same script on a CI runner
 (server and bots on one 4-vCPU machine). Use it to catch performance
