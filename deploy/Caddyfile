@@ -1,0 +1,9 @@
+# Caddy terminates TLS (automatic Let's Encrypt) and proxies to the app.
+# WebSocket upgrades pass through reverse_proxy with no extra config.
+{$DUEL_DOMAIN} {
+	encode gzip
+	reverse_proxy app:8080 {
+		# Long-lived sockets: don't cut idle WebSockets (the app's heartbeat handles dead ones).
+		stream_timeout 24h
+	}
+}

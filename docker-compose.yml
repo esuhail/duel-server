@@ -1,0 +1,62 @@
+# Production stack for one small VM: the app, Postgres, and Caddy for HTTPS.
+#   cp .env.example .env   # fill in the values
+#   docker compose up -d
+#
+# Caddy gets and renews a Let's Encrypt certificate for DUEL_DOMAIN by itself,
+# so the browser can use wss:// (GitHub Pages is HTTPS, and browsers block
+# insecure ws:// from an HTTPS page).
+
+services:
+  app:
+    image: ${DUEL_IMAGE:-ghcr.io/esuhail/duel-server:latest}
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/duel
+      DATABASE_USER: duel
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      DUEL_JWT_SECRET: ${DUEL_JWT_SECRET:?set DUEL_JWT_SECRET in .env}
+      DUEL_ALLOWED_ORIGINS: ${DUEL_ALLOWED_ORIGINS:-https://playduel.github.io}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    mem_limit: 1g
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: duel
+      POSTGRES_USER: duel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U duel"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 512m
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DUEL_DOMAIN: ${DUEL_DOMAIN:?set DUEL_DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - app
+
+volumes:
+  pgdata:
+  caddy_data:
