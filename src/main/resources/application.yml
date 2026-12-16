@@ -1,7 +1,24 @@
 server:
   port: ${PORT:8080}
   shutdown: graceful
+  # Behind a reverse proxy (Caddy) the client IP arrives in X-Forwarded-For.
+  forward-headers-strategy: native
 
 spring:
   application:
     name: duel-server
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/duel}
+    username: ${DATABASE_USER:duel}
+    password: ${DATABASE_PASSWORD:duel}
+    hikari:
+      # Small pool: Postgres on a free tier allows few connections, and only
+      # match endings and REST reads touch the database.
+      maximum-pool-size: 5
+  threads:
+    virtual:
+      enabled: true
+
+duel:
+  jwt-secret: ${DUEL_JWT_SECRET:dev-only-secret-change-me-in-production-0123456789}
+  allowed-origins: ${DUEL_ALLOWED_ORIGINS:http://localhost:5173,https://playduel.github.io}
