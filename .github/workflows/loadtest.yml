@@ -1,0 +1,60 @@
+name: Load test
+
+# Manual: boots the server against a real Postgres on a GitHub runner and runs
+# the k6 bots. The runner (4 vCPU / 16 GB) hosts both server and bots, so these
+# numbers are a regression check, not the production figures; for those, run
+# loadtest/ranked.js against the deployed instance (see loadtest/README.md).
+on:
+  workflow_dispatch:
+    inputs:
+      bots:
+        description: Bot players
+        default: "200"
+      duration:
+        description: Test length (k6 duration)
+        default: "3m"
+
+jobs:
+  k6:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: duel
+          POSTGRES_USER: duel
+          POSTGRES_PASSWORD: duel
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U duel" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: mvn -B -q package -DskipTests
+      - name: Start server
+        env:
+          DUEL_GUESTS_PER_HOUR_PER_IP: "100000"
+        run: |
+          nohup java -Xmx1g -jar target/duel-server-*.jar > server.log 2>&1 &
+          echo $! > server.pid
+          for i in $(seq 60); do curl -fs localhost:8080/health && break; sleep 2; done
+      - uses: grafana/setup-k6-action@v1
+      - name: Run k6
+        run: k6 run -e BASE=http://localhost:8080 -e BOTS=${{ inputs.bots }} -e DURATION=${{ inputs.duration }} -e RUN=${{ github.run_number }} loadtest/ranked.js
+      - name: Server memory (RSS)
+        if: always()
+        run: echo "server RSS at end: $(( $(ps -o rss= -p $(cat server.pid)) / 1024 )) MB" | tee -a loadtest/results/summary.txt
+      - name: Publish summary
+        if: always()
+        run: while read -r l; do echo "::notice::$l"; done < loadtest/results/summary.txt
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: loadtest-results
+          path: |
+            loadtest/results
+            server.log
