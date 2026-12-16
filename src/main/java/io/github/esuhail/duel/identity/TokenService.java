@@ -34,7 +34,8 @@ public class TokenService {
 
     public TokenService(DuelProperties props, Clock clock) {
         this.algorithm = Algorithm.HMAC256(props.jwtSecret());
-        this.verifier = JWT.require(algorithm).withIssuer(ISSUER).build();
+        // Verify expiry against the injected clock, not the system clock, so it's testable.
+        this.verifier = ((JWTVerifier.BaseVerification) JWT.require(algorithm).withIssuer(ISSUER)).build(clock);
         this.clock = clock;
     }
 
