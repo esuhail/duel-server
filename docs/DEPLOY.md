@@ -26,12 +26,37 @@ Trade-offs of the Oracle choice, said plainly:
   network hop per query, data survives app restarts in a Docker volume. The cost
   is that backups are your job.
 
+## If A1 is "out of capacity": the 1 GB free VM + Neon
+
+Free-tier ARM capacity is often exhausted (Ashburn especially), and getting it
+reliably means upgrading to Pay As You Go. The no-card-risk alternative, and what
+this project runs on:
+
+- **VM.Standard.E2.1.Micro** (x86, 1 GB RAM, Always Free on any account) runs the
+  app and Caddy via `docker-compose.small.yml`.
+- **Neon** free Postgres hosts the database. Its compute suspends after 5 idle
+  minutes, so the first query after a quiet spell takes ~1 s. Only sign-ups,
+  match endings and REST reads touch the database; live matches don't.
+- Memory: the app is capped at 512 MB with a ~300 MB heap. The CI load test
+  peaked at 56 MB heap / 237 MB RSS with 200 bots, so this fits.
+
+Steps differ from below only in: shape `VM.Standard.E2.1.Micro`; in Neon, create
+a project and copy the **direct** (non-pooler) connection details into `.env`
+(see `.env.example`); start with `docker compose -f docker-compose.small.yml up -d`;
+and add swap so OS updates don't run out of memory:
+```sh
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+Backups: Neon keeps point-in-time history on its free tier, so the cron job below isn't needed.
+
 ## Steps (Oracle Cloud, Ubuntu 24.04, ARM)
 
 1. **Create the VM.** Compute → Instances → Create. Image: Ubuntu 24.04. Shape:
    `VM.Standard.A1.Flex`, 2 OCPU, 12 GB. Add your SSH public key.
-2. **Open ports 80 and 443.** In the VM's subnet security list, add ingress rules
-   for TCP 80 and 443 from `0.0.0.0/0`. Ubuntu images on OCI also have iptables
+2. **Open ports 80 and 443.** In the VM's subnet security list (Networking →
+   Virtual Cloud Networks → your VCN → subnet → Default Security List → Add
+   Ingress Rules), add TCP 80 and TCP 443 from `0.0.0.0/0`. A new VCN only allows 22. Ubuntu images on OCI also have iptables
    rules; on the VM:
    ```sh
    sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
