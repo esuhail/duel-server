@@ -16,7 +16,9 @@ public sealed interface ServerMessage {
 
     record Opponent(long id, String nickname, int rating) {}
 
-    record MatchFound(String matchId, Opponent opponent, int rating, int bestOf) implements ServerMessage {}
+    /** Also re-sent on reconnect, with the current score, so a refreshed page can rebuild its screen. */
+    record MatchFound(String matchId, Opponent opponent, int rating, int bestOf, Map<String, Integer> wins)
+            implements ServerMessage {}
 
     /** {@code startAt} and {@code serverNow} are server epoch millis, so the client can correct for clock skew. */
     record RoundStart(int round, int attempt, String gameId, long seed, long startAt, long serverNow, long durationMs)
