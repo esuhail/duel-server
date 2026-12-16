@@ -9,6 +9,7 @@ import io.github.esuhail.duel.game.puzzle.Memory;
 import io.github.esuhail.duel.game.puzzle.QuickMath;
 import io.github.esuhail.duel.game.puzzle.Reaction;
 import io.github.esuhail.duel.game.puzzle.TargetTap;
+import io.github.esuhail.duel.match.Match;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -66,6 +67,21 @@ class CrossLanguageVectorsTest {
             List<Object> parts = new ArrayList<>();
             for (JsonNode p : c.get("parts")) parts.add(p.isTextual() ? p.asText() : (Object) p.asLong());
             assertEquals(c.get("seed").asLong(), Rng.deriveSeed(parts.toArray()));
+        }
+    }
+
+    @Test
+    void gameOrderAndRoundSeeds() {
+        for (JsonNode c : v.get("gameForRound")) {
+            List<String> games = strings(c.get("games"));
+            JsonNode rounds = c.get("rounds");
+            for (int i = 0; i < rounds.size(); i++) {
+                assertEquals(rounds.get(i).asText(), Match.gameForRound(c.get("matchSeed").asLong(), i + 1, games));
+            }
+        }
+        for (JsonNode c : v.get("seedForRound")) {
+            assertEquals(c.get("seed").asLong(),
+                    Match.seedForRound(c.get("matchSeed").asLong(), c.get("round").asInt(), c.get("attempt").asInt()));
         }
     }
 
