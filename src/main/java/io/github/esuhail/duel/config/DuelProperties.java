@@ -26,7 +26,6 @@ public record DuelProperties(
         @DefaultValue("30s") Duration reconnectGrace,
         /* Sockets silent for longer than this are treated as dropped. */
         @DefaultValue("15s") Duration heartbeatTimeout,
-        @DefaultValue("250ms") Duration matchmakingTick,
         /* Guest accounts one IP may create per hour. */
         @DefaultValue("10") int guestsPerHourPerIp) {
 

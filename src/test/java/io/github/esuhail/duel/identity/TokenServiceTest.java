@@ -16,7 +16,7 @@ class TokenServiceTest {
 
     static DuelProperties props(String secret) {
         return new DuelProperties(secret, List.of(), 3, List.of("math"), Duration.ZERO, Duration.ZERO,
-                Duration.ZERO, Duration.ZERO, Duration.ZERO, Duration.ofMillis(100), 10);
+                Duration.ZERO, Duration.ZERO, Duration.ZERO, 10);
     }
 
     static TokenService service(String secret, Instant now) {
