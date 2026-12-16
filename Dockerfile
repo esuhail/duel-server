@@ -13,7 +13,9 @@ RUN mvn -q -B package -DskipTests
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-RUN useradd --system --uid 1001 duel
+# curl for the container health check; then drop apt's cache to keep the layer small.
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 1001 duel
 COPY --from=build /app/target/duel-server-*.jar app.jar
 USER duel
 EXPOSE 8080
