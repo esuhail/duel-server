@@ -1,10 +1,13 @@
 name: Load test
 
-# Manual: boots the server against a real Postgres on a GitHub runner and runs
+# Manual (or on changes to the load test): boots the server against a real Postgres on a GitHub runner and runs
 # the k6 bots. The runner (4 vCPU / 16 GB) hosts both server and bots, so these
 # numbers are a regression check, not the production figures; for those, run
 # loadtest/ranked.js against the deployed instance (see loadtest/README.md).
 on:
+  push:
+    branches: [main]
+    paths: ["loadtest/**", ".github/workflows/loadtest.yml"]
   workflow_dispatch:
     inputs:
       bots:
@@ -44,7 +47,7 @@ jobs:
           for i in $(seq 60); do curl -fs localhost:8080/health && break; sleep 2; done
       - uses: grafana/setup-k6-action@v1
       - name: Run k6
-        run: k6 run -e BASE=http://localhost:8080 -e BOTS=${{ inputs.bots }} -e DURATION=${{ inputs.duration }} -e RUN=${{ github.run_number }} loadtest/ranked.js
+        run: k6 run -e BASE=http://localhost:8080 -e BOTS=${{ inputs.bots || '200' }} -e DURATION=${{ inputs.duration || '3m' }} -e RUN=${{ github.run_number }} loadtest/ranked.js
       - name: Server memory (RSS)
         if: always()
         run: echo "server RSS at end: $(( $(ps -o rss= -p $(cat server.pid)) / 1024 )) MB" | tee -a loadtest/results/summary.txt
