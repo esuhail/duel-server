@@ -18,6 +18,9 @@ jobs:
       # GitHub's Ubuntu runners ship Maven and a Docker daemon (used by Testcontainers).
       - name: Build and test
         run: mvn -B verify 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Report test count
+        if: success()
+        run: echo "::notice::$(grep -E 'Tests run:.*Fail' build.log | tail -1 | sed 's/^\[[A-Z]*\] *//')"
       # One public annotation per distinct error: compiler errors, the exception
       # under each failing test, and root causes. Readable without signing in.
       - name: Annotate failures
