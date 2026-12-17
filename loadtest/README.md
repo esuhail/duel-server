@@ -27,7 +27,7 @@ its matches with legal moves at human speed, and re-queues when a match ends.
 - **heap / RSS**: JVM heap from `/health`; container memory from `docker stats`.
 
 Record the setup next to the numbers (VM shape, bots, duration, where the bots
-ran). A number without its setup isn't worth putting on a resume.
+ran); without it the numbers can't be compared.
 
 ## Results
 
