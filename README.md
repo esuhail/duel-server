@@ -1,11 +1,13 @@
 # duel-server
 
-The ranked server for [Duel](https://playduel.github.io), a website where two
-players race through short minigames (Reaction, Quick Math, Target Tap,
-Anagrams, Memory Sequence). Friend matches run peer-to-peer in the browser.
-**Ranked** matches run here: the server pairs strangers by rating, referees
-every round from the players' raw inputs, and keeps Elo ratings and a
-leaderboard.
+The ranked server for [Duel](https://playduel.github.io), a 1v1 minigame
+website. Friend matches run peer-to-peer in the browser. **Ranked** matches run
+here: the server pairs strangers by rating, referees every round from the
+players' raw inputs, and keeps Elo ratings and a leaderboard. Ranked uses five
+of the site's games: Reaction, Quick Math, Target Tap, Anagrams and Memory
+Sequence.
+
+Play it: [playduel.github.io](https://playduel.github.io) → Ranked.
 
 Java 21 · Spring Boot 3 · plain WebSockets · PostgreSQL · Flyway · JUnit 5 +
 Testcontainers · Docker · k6 · GitHub Actions
@@ -134,9 +136,9 @@ Server → client: `welcome`, `queued`, `matchFound {opponent, rating, bestOf, w
 `opponentReconnected`, `error {code}`, `pong {t0, serverNow}`
 
 Messages are written from the receiver's point of view (`"you"` / `"opponent"`).
-`attempt` is an addition to the original design: a tied round is replayed with
-the same round number, and without it a late answer to the old attempt would
-count toward the new one. Answer payloads per game: math `{value}`, anagrams
+A tied round is replayed with the same round number, so answers also carry
+`attempt`; without it a late answer to the old attempt would count toward the
+new one. Answer payloads per game: math `{value}`, anagrams
 `{word}`, memory `{colors}`, reaction `{timesMs}`, targets `{hitsMs}`.
 
 REST: `POST /guest`, `GET /leaderboard?limit=50` (max 100), `GET /players/{id}`
